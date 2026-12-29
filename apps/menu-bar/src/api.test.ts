@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { sendHeartbeat, sendPresenceEvent } from "./api";
+import { sendHeartbeat, sendPresenceEvent, startHeartbeat } from "./api";
 import type { PresenceEvent } from "./monitor";
 
 const API = "http://localhost:3000";
@@ -64,5 +64,35 @@ describe("sendHeartbeat", () => {
 
     const [, init] = fetchImpl.mock.calls[0] as unknown as [URL, RequestInit];
     expect(JSON.parse(init.body as string)).toMatchObject({ presence: null });
+  });
+});
+
+describe("startHeartbeat", () => {
+  const run = async (body: unknown, status = 200) => {
+    const fetchImpl = vi.fn(async () => Response.json(body, { status }));
+    const onNotify = vi.fn();
+    const onFailure = vi.fn();
+    const stop = startHeartbeat(API, () => "present", { onNotify, onFailure }, fetchImpl);
+    await vi.waitFor(() => expect(fetchImpl).toHaveBeenCalledOnce());
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    stop();
+    return { onNotify, onFailure };
+  };
+
+  it("nudges when the API says notify", async () => {
+    const { onNotify, onFailure } = await run({ notify: true });
+    expect(onNotify).toHaveBeenCalledOnce();
+    expect(onFailure).not.toHaveBeenCalled();
+  });
+
+  it("stays quiet when the API says not to", async () => {
+    const { onNotify } = await run({ notify: false });
+    expect(onNotify).not.toHaveBeenCalled();
+  });
+
+  it("reports a failed beat instead of nudging", async () => {
+    const { onNotify, onFailure } = await run({ error: "down" }, 500);
+    expect(onNotify).not.toHaveBeenCalled();
+    expect(onFailure).toHaveBeenCalledOnce();
   });
 });

@@ -31,8 +31,8 @@ describe("iconName", () => {
 });
 
 describe("nudgeFor", () => {
-  it("nudges when the phone comes into range", () => {
-    expect(nudgeFor(event({ presence: "present", smoothed: -44, cause: "signal" }))).not.toBeNull();
+  it("leaves present to the API's heartbeat decision", () => {
+    expect(nudgeFor(event({ presence: "present", smoothed: -44, cause: "signal" }))).toBeNull();
   });
 
   it("stays silent on away — that's the state it's asking for", () => {

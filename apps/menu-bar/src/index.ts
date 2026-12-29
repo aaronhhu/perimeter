@@ -45,9 +45,6 @@ function onEvent(event: PresenceEvent): void {
           : "Can't see your phone — is Bluetooth off?";
     console.log(`${stamp()}     ${nudge}`);
   }
-  if (event.presence === "present") {
-    console.log(`${stamp()}     Your phone is in range — take it out of the perimeter.`);
-  }
 
   // TODO: `cold_start` has no way to resolve into credit yet. The sensor can't, ever — that needs
   // the user asserting "it's in the other room", which belongs on the website next to pause.
@@ -69,11 +66,11 @@ const monitor = startMonitor({
   onError: (error) => console.error(`${stamp()}  handler failed:`, error),
 });
 
-const stopHeartbeat = startHeartbeat(
-  apiUrl,
-  () => current,
-  (reason) => console.warn(`${stamp()}  heartbeat not sent (${reason})`),
-);
+// `present` is the API's call: it knows sessions, breaks and the nudge interval.
+const stopHeartbeat = startHeartbeat(apiUrl, () => current, {
+  onNotify: () => console.log(`${stamp()}     Your phone is in range during a session — take it out of the perimeter.`),
+  onFailure: (reason) => console.warn(`${stamp()}  heartbeat not sent (${reason})`),
+});
 
 const { pollIntervalMs, filter, dropoutSamples } = DEFAULT_MONITOR_CONFIG;
 console.log(

@@ -71,21 +71,19 @@ export interface Nudge {
   readonly offersBluetoothSettings: boolean;
 }
 
+/** Shown only when the heartbeat's `{ notify }` says so: only the API knows sessions, breaks and the interval. */
+export const PRESENT_NUDGE: Nudge = {
+  title: "Your phone is in range",
+  body: "Take it out of the perimeter.",
+  offersBluetoothSettings: false,
+};
+
 /**
- * `present` nudges on every arrival for now, session or not — a stand-in until the API exists and
- * its `{ notify }` decides, since only it knows active hours, breaks and cooldowns. `unknown` stays
- * local for good: it's the one case the sensor itself cannot resolve.
- *
- * No cooldown needed: the monitor emits transitions only, so one episode nudges once.
+ * The nudges the app decides by itself: `unknown` only, the one case the sensor cannot resolve.
+ * `present` is the API's call (`PRESENT_NUDGE`). No cooldown needed: the monitor emits transitions
+ * only, so one episode nudges once.
  */
 export function nudgeFor(event: PresenceEvent): Nudge | null {
-  if (event.presence === "present") {
-    return {
-      title: "Your phone is in range",
-      body: "Take it out of the perimeter.",
-      offersBluetoothSettings: false,
-    };
-  }
   if (event.presence !== "unknown") return null;
 
   switch (event.cause) {

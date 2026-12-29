@@ -5,7 +5,6 @@ import {
   startMonitor,
   type MonitorHandle,
   type MonitorState,
-  type PresenceEvent,
   type ReportedPresence,
 } from "./monitor";
 import { normalizeAddress, type DeviceMatcher } from "./sampler";
@@ -13,7 +12,7 @@ import { addressFromEnv, invalidEnvAddress, loadEnvFile } from "./env";
 import { BLUETOOTH_SETTINGS, pickIphone } from "./pickerWindow";
 import { readSettings, saveSettings } from "./settings";
 import { sendPresenceEvent, startHeartbeat } from "./api";
-import { nudgeFor, STARTING, iconName, tooltip, viewOf, type StatusView } from "./presentation";
+import { nudgeFor, PRESENT_NUDGE, STARTING, iconName, tooltip, viewOf, type Nudge, type StatusView } from "./presentation";
 import { trayMenu } from "./tray";
 
 // From the app's folder, not the cwd: a login-item launch doesn't start in apps/menu-bar.
@@ -49,12 +48,6 @@ function filling({ filter }: MonitorState): string {
   if (filled < windowSize) return `  (window ${filled}/${windowSize})`;
   return justFilled ? `  (window ${windowSize}/${windowSize} — filter live)` : "";
 }
-
-/**
- * Repeats until the phone leaves. It ignores sessions for now, so until pause exists on the website,
- * quitting the app is the way to stop it.
- */
-const PRESENT_REMINDER_MS = 30_000;
 
 /**
  * Two copies polling the same device would halve the spacing the window and debounce are tuned
@@ -139,8 +132,6 @@ function start(initial: DeviceMatcher, where: { readonly settingsDir: string; re
   render();
 
   let current: ReportedPresence | null = null;
-  let reminder: NodeJS.Timeout | undefined;
-  const cancelReminder = (): void => clearInterval(reminder);
 
   const watch = (phone: DeviceMatcher): MonitorHandle => {
     previousFill = 0;
@@ -161,16 +152,9 @@ function start(initial: DeviceMatcher, where: { readonly settingsDir: string; re
 
         view = viewOf(event);
         render();
-        notify(event);
-        cancelReminder();
-        if (event.presence === "present") {
-          // Any later transition cancels this, so firing at all means the phone never left.
-          reminder = setInterval(() => notify(event), PRESENT_REMINDER_MS);
-        }
+        const nudge = nudgeFor(event);
+        if (nudge !== null) show(nudge);
         console.log(`${stamp()}  → ${event.presence.toUpperCase()} (${event.cause})`);
-
-        // TODO: once the API has session rules, the heartbeat's `{ notify }` replaces the unconditional
-        // `present` nudge in `nudgeFor`. Until then it's always false, so it's ignored.
       },
       onReading: (reading, monitorState) => {
         // Ungated, unlike the CLI's equivalent: a packaged tray app has nowhere to print, so this only
@@ -189,7 +173,7 @@ function start(initial: DeviceMatcher, where: { readonly settingsDir: string; re
 
   /**
    * A different phone starts from nothing: a fresh monitor (its window and debounce state belong to
-   * the old phone's signal), no reported state until the new one earns one, and no pending reminder.
+   * the old phone's signal), and no reported state until the new one earns one.
    * stop() discards a poll already in flight, so nothing from the old phone arrives after this.
    */
   async function changeIphone(): Promise<void> {
@@ -198,7 +182,6 @@ function start(initial: DeviceMatcher, where: { readonly settingsDir: string; re
     await save(where.settingsDir, chosen);
 
     monitor.stop();
-    cancelReminder();
     current = null;
     view = STARTING;
     device = chosen;
@@ -206,21 +189,19 @@ function start(initial: DeviceMatcher, where: { readonly settingsDir: string; re
     monitor = watch(device);
   }
 
-  const stopHeartbeat = startHeartbeat(
-    apiUrl,
-    () => current,
-    (reason) => console.warn(`${stamp()}  heartbeat not sent (${reason})`),
-  );
+  const stopHeartbeat = startHeartbeat(apiUrl, () => current, {
+    onNotify: () => {
+      console.log(`${stamp()}  nudge: phone present during a session`);
+      show(PRESENT_NUDGE);
+    },
+    onFailure: (reason) => console.warn(`${stamp()}  heartbeat not sent (${reason})`),
+  });
 
   // A gap in heartbeats is how the API will notice the Mac was asleep; the tray only has to make
   // sure the filter isn't judging the present on samples from before it.
-  // The reminder keeps running: reset() keeps `emitted`, so a phone still here after the wake never
-  // re-announces `present`, and cancelling here would silence it for good. If it moved while the Mac
-  // slept, the transition that follows cancels it as usual.
   powerMonitor.on("resume", () => monitor.reset());
 
   app.on("will-quit", () => {
-    cancelReminder();
     stopHeartbeat();
     monitor.stop();
   });
@@ -234,9 +215,8 @@ function trayImage(view: StatusView): Electron.NativeImage {
   return image;
 }
 
-function notify(event: PresenceEvent): void {
-  const nudge = nudgeFor(event);
-  if (nudge === null || !Notification.isSupported()) return;
+function show(nudge: Nudge): void {
+  if (!Notification.isSupported()) return;
 
   const notification = new Notification({ title: nudge.title, body: nudge.body });
   if (nudge.offersBluetoothSettings) {
