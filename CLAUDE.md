@@ -44,6 +44,7 @@ The signal is the iPhone's RSSI from `system_profiler SPBluetoothDataType`, read
 - **Every contact from the Mac goes through `recordContact`** (`apps/api/src/contact.ts`). That's what records heartbeat gaps. A new route that hears from the Mac must call it.
 - **`heartbeat_gap` and `heartbeat_resume` are API-only causes.** `POST /presence-events` must keep rejecting them.
 - **Request validation derives its enums from the Drizzle `pgEnum`s.** Never retype the values.
+- **The `present` nudge is the API's call.** The heartbeat's `{ notify }` (`apps/api/src/notify.ts`) is the only thing that shows it; the tray decides only the `unknown` nudges. The interval runs from the last nudge, not the arrival, so a phone hovering at the threshold can't nudge every debounce.
 - **Pause is website-only on purpose.** The friction is the feature. Don't add a menu-bar pause shortcut.
 - **Until auth exists, every route uses `CURRENT_USER_ID`** (`apps/api/src/currentUser.ts`).
 - **Routes get integration tests in `apps/api/src/test/`**, through `startHarness()`: PGlite with the real migrations, reached by the real `pg` driver, so no Docker. It's one Postgres session, so it can't test concurrency or row locks. `app.ts` builds the app; only `index.ts` listens.
@@ -74,7 +75,6 @@ The signal is the iPhone's RSSI from `system_profiler SPBluetoothDataType`, read
 
 ## Not yet, on purpose
 
-- **The `present` nudge fires on every arrival and repeats every 30s** (tray only). It's a stand-in until the API's `{ notify }` decides. Don't add session logic to the menu bar to make it smarter.
 - **No `packages/shared-types`.** Create it when a type would otherwise be copy-pasted into a second app. Decide the consumption model then (see `ARCHITECTURE.md`, *Repo structure*).
 - **Phase 2 (website blocking via `/etc/hosts`) is not started.** Don't build toward it.
 

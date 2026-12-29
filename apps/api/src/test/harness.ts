@@ -69,7 +69,7 @@ export async function startHarness(): Promise<Harness> {
     },
     sql,
     reset: async () => {
-      await sql(`DELETE FROM presence_events; DELETE FROM schedule_blocks; DELETE FROM manual_sessions; DELETE FROM breaks;`);
+      await sql(`DELETE FROM notifications; DELETE FROM presence_events; DELETE FROM schedule_blocks; DELETE FROM manual_sessions; DELETE FROM breaks;`);
       await sql(`UPDATE users SET timezone = 'America/Los_Angeles', notify_interval_s = 600, last_seen_at = NULL`);
     },
     stop: async () => {

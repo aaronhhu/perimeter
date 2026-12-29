@@ -112,3 +112,19 @@ export const breaks = pgTable(
     check("breaks_ended_check", sql`${t.endedAt} IS NULL OR ${t.endedAt} >= ${t.startedAt}`),
   ],
 );
+
+// Every present-phone nudge the API told the Mac to show: the audit trail, and what the interval is measured from.
+export const notifications = pgTable(
+  "notifications",
+  {
+    id: integer().primaryKey().generatedAlwaysAsIdentity(),
+    userId: integer("user_id")
+      .notNull()
+      .references(() => users.id),
+    // Null for heartbeat nudges, which have no triggering event.
+    eventId: integer("event_id").references(() => presenceEvents.id),
+    // The server's clock, like every rule input but occurred_at.
+    sentAt: timestamp("sent_at", { withTimezone: true }).notNull(),
+  },
+  (t) => [index("notifications_user_id_sent_at_idx").on(t.userId, t.sentAt)],
+);

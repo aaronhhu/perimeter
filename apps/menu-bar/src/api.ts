@@ -34,15 +34,23 @@ export async function sendHeartbeat(
   return result.ok ? { ok: true, notify: (result.body as { notify: boolean }).notify } : result;
 }
 
+export interface HeartbeatHandlers {
+  /** The API decided the user should be nudged about a present phone. */
+  readonly onNotify: () => void;
+  readonly onFailure: (reason: string) => void;
+}
+
 /** Beats once immediately, so the API hears about a launch without waiting a minute. Returns a stop function. */
 export function startHeartbeat(
   apiUrl: string,
   current: () => ReportedPresence | null,
-  onFailure: (reason: string) => void,
+  handlers: HeartbeatHandlers,
+  fetchImpl: typeof fetch = fetch,
 ): () => void {
   const beat = (): void => {
-    void sendHeartbeat(apiUrl, current(), new Date()).then((result) => {
-      if (!result.ok) onFailure(result.reason);
+    void sendHeartbeat(apiUrl, current(), new Date(), fetchImpl).then((result) => {
+      if (!result.ok) handlers.onFailure(result.reason);
+      else if (result.notify) handlers.onNotify();
     });
   };
   beat();
